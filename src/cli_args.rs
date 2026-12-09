@@ -46,6 +46,7 @@ impl CliArgs {
 
     fn get_uid(&self) -> Option<Uid> {
         User::from_name(self.user_name.as_deref()?)
+            .context(Self::UID_ERROR_MESSAGE)
             .log_if_error()
             .ok()?
             .context(Self::UID_ERROR_MESSAGE)
@@ -113,14 +114,17 @@ impl CliArgs {
     }
 
     fn get_entry_map_from_reader<R: Read>(&self, reader: R) -> Result<EntryMap, AnyhowError> {
-        reader
+        let to_dst_filepath_and_entry =
+            |(dst_filepath, entry)| self.dst_root_dirpath.clone().join_path(dst_filepath).pair(entry);
+        let entry_map = reader
             .buf_reader()
             .to_value_from_json_reader::<EntryMap>()
             .context(Self::PARSE_ENTRY_MAP_ERROR_MESSAGE)?
             .into_iter()
-            .map(|(dst_filepath, entry)| (self.dst_root_dirpath.clone().join_path(dst_filepath), entry))
-            .collect::<EntryMap>()
-            .ok()
+            .map(to_dst_filepath_and_entry)
+            .collect::<EntryMap>();
+
+        entry_map.ok()
     }
 
     fn get_entry_map(&self) -> Result<HashMap<Utf8PathBuf, Entry>, AnyhowError> {
