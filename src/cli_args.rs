@@ -56,18 +56,36 @@ impl CliArgs {
             .some()
     }
 
+    fn copy_entry_source_to_dst_filepath(
+        dst_filepath: &Utf8Path,
+        entry: &Entry,
+        uid: Option<Uid>,
+    ) -> Result<Option<Uid>, AnyhowError> {
+        if let Some(dst_parent_dirpath) = dst_filepath.parent() {
+            dst_parent_dirpath.create_dir_all()?;
+        }
+
+        let uid_t = uid.map(Uid::as_raw);
+
+        entry.source.copy_to(dst_filepath)?;
+        dst_filepath.chown(uid_t, None)?;
+
+        uid.ok()
+    }
+
     fn get_database_row(dst_filepath: Utf8PathBuf, entry: &Entry, uid: Option<Uid>) -> Option<DbRow> {
-        let unit_res = Self::copy_entry_source_to_dst_filepath(&dst_filepath, entry, uid);
+        let uid_opt_res = Self::copy_entry_source_to_dst_filepath(&dst_filepath, entry, uid);
 
         mkutils::trace!(
-            level = unit_res.level(),
-            status = %unit_res.ref_immut().status_display(),
+            level = uid_opt_res.level(),
+            status = %uid_opt_res.ref_immut().status_display(),
+            uid = ?uid_opt_res,
             src = %entry.source,
             dst = %dst_filepath,
             message = "process entry"
         );
 
-        if unit_res.is_ok() {
+        if uid_opt_res.is_ok() {
             dst_filepath.convert::<DbRow>().some()
         } else {
             None
@@ -137,23 +155,6 @@ impl CliArgs {
         } else {
             self.get_entry_map_from_reader(std::io::stdin().lock())
         }
-    }
-
-    fn copy_entry_source_to_dst_filepath(
-        dst_filepath: &Utf8Path,
-        entry: &Entry,
-        uid: Option<Uid>,
-    ) -> Result<(), AnyhowError> {
-        if let Some(dst_parent_dirpath) = dst_filepath.parent() {
-            dst_parent_dirpath.create_dir_all()?;
-        }
-
-        let uid_t = uid.map(Uid::as_raw);
-
-        entry.source.copy_to(dst_filepath)?;
-        dst_filepath.chown(uid_t, None)?;
-
-        ().ok()
     }
 
     fn write_database(database_rows: &[DbRow], database_filepath: &Utf8Path) -> Result<(), AnyhowError> {
