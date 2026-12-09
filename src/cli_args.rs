@@ -42,11 +42,15 @@ impl CliArgs {
     const READ_DATABASE_ERROR_MESSAGE: &str = "unable to read database file";
     const PARSE_DATABASE_ERROR_MESSAGE: &str = "unable to parse database file";
     const WRITE_DATABASE_ERROR_MESSAGE: &str = "unable to write database file";
+    const UID_ERROR_MESSAGE: &str = "unable to get uid for provided user";
 
     fn get_uid(&self) -> Option<Uid> {
         User::from_name(self.user_name.as_deref()?)
             .log_if_error()
-            .ok()??
+            .ok()?
+            .context(Self::UID_ERROR_MESSAGE)
+            .log_if_error()
+            .ok()?
             .uid
             .some()
     }
