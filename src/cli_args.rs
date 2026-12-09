@@ -3,6 +3,7 @@ use camino::{Utf8Path, Utf8PathBuf};
 use clap::Parser;
 use derive_more::From;
 use mkutils::{Tracing, Utils};
+use nix::unistd::{Uid, User};
 use serde::{Deserialize, Serialize};
 use std::{borrow::Cow, collections::HashMap, io::Read};
 
@@ -28,6 +29,9 @@ pub struct CliArgs {
 
     #[arg(long = "dst-root-dir", default_value = ".")]
     dst_root_dirpath: Utf8PathBuf,
+
+    #[arg(long = "user")]
+    user_name: Option<String>,
 }
 
 impl CliArgs {
@@ -38,6 +42,32 @@ impl CliArgs {
     const READ_DATABASE_ERROR_MESSAGE: &str = "unable to read database file";
     const PARSE_DATABASE_ERROR_MESSAGE: &str = "unable to parse database file";
     const WRITE_DATABASE_ERROR_MESSAGE: &str = "unable to write database file";
+
+    fn get_uid(&self) -> Option<Uid> {
+        User::from_name(self.user_name.as_deref()?)
+            .log_if_error()
+            .ok()??
+            .uid
+            .some()
+    }
+
+    fn get_database_row(dst_filepath: Utf8PathBuf, entry: &Entry, uid: Option<Uid>) -> Option<DbRow> {
+        let unit_res = Self::copy_entry_source_to_dst_filepath(&dst_filepath, entry, uid);
+
+        mkutils::trace!(
+            level = unit_res.level(),
+            status = %unit_res.ref_immut().status_display(),
+            src = %entry.source,
+            dst = %dst_filepath,
+            message = "process entry"
+        );
+
+        if unit_res.is_ok() {
+            dst_filepath.convert::<DbRow>().some()
+        } else {
+            None
+        }
+    }
 
     fn get_database_filepath(&self) -> Result<Cow<'_, Utf8Path>, AnyhowError> {
         if let Some(database_filepath) = self.database_filepath.as_deref() {
@@ -101,32 +131,21 @@ impl CliArgs {
         }
     }
 
-    fn copy_entry_source_to_dst_filepath(dst_filepath: &Utf8Path, entry: &Entry) -> Result<(), AnyhowError> {
+    fn copy_entry_source_to_dst_filepath(
+        dst_filepath: &Utf8Path,
+        entry: &Entry,
+        uid: Option<Uid>,
+    ) -> Result<(), AnyhowError> {
         if let Some(dst_parent_dirpath) = dst_filepath.parent() {
             dst_parent_dirpath.create_dir_all()?;
         }
 
+        let uid_t = uid.map(Uid::as_raw);
+
         entry.source.copy_to(dst_filepath)?;
+        dst_filepath.chown(uid_t, None)?;
 
         ().ok()
-    }
-
-    fn get_database_row((dst_filepath, entry): (Utf8PathBuf, Entry)) -> Option<DbRow> {
-        let unit_res = Self::copy_entry_source_to_dst_filepath(&dst_filepath, &entry);
-
-        mkutils::trace!(
-            level = unit_res.level(),
-            status = %unit_res.status_display(),
-            src = %entry.source,
-            dst = %dst_filepath,
-            message = "process entry"
-        );
-
-        if unit_res.is_ok() {
-            dst_filepath.convert::<DbRow>().some()
-        } else {
-            None
-        }
     }
 
     fn write_database(database_rows: &[DbRow], database_filepath: &Utf8Path) -> Result<(), AnyhowError> {
@@ -143,6 +162,8 @@ impl CliArgs {
     pub fn run(&self) {
         Tracing::default().init();
 
+        let uid = self.get_uid();
+        let get_database_row = |(dst_filepath, entry)| Self::get_database_row(dst_filepath, &entry, uid);
         let database_filepath_res = self.get_database_filepath().log_if_error();
 
         if let Ok(database_filepath) = &database_filepath_res {
@@ -150,7 +171,7 @@ impl CliArgs {
         }
 
         let database_rows = if let Ok(entry_map) = self.get_entry_map().log_if_error() {
-            entry_map.into_iter().filter_map(Self::get_database_row).collect()
+            entry_map.into_iter().filter_map(get_database_row).collect()
         } else {
             Vec::new()
         };
