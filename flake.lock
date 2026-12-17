@@ -23,11 +23,11 @@
         "rust-overlay": "rust-overlay"
       },
       "locked": {
-        "lastModified": 1797482646,
-        "narHash": "sha256-IFxRqIi5165O3MDLdqMkQcQh1G0l/skxC8bp/rqIZhg=",
+        "lastModified": 1797537624,
+        "narHash": "sha256-dHEtnVPCvdM7JfjBKx4eWGyAdajqVx+qNZVYHMbKuIQ=",
         "owner": "mkxl",
         "repo": "flake-rs",
-        "rev": "eaf0d730c07facd8c17a2ea51ae1002bc88dc35c",
+        "rev": "27e613e516cd536e50af14a410cdb4ef996e35c3",
         "type": "github"
       },
       "original": {
