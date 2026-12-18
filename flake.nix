@@ -1,7 +1,5 @@
 {
-  inputs = {
-    flake-rs.url = "github:mkxl/flake-rs";
-  };
+  inputs.flake-rs.url = "github:mkxl/flake-rs";
   outputs =
     {
       self,
